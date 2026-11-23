@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#10141c">
-<title>Coil AR v26 - tok in magnetne silnice nad obročem</title>
+<title>Coil AR v27 – krožeče puščice toka</title>
 <style>
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; }
@@ -21,7 +21,8 @@
   #centerMessage[hidden] { display:none; }
   .diagnostics { position:absolute; left:12px; right:12px; bottom:12px; padding:10px 12px; background:rgba(12,18,26,.86); border:1px solid #4a5a72; border-radius:11px; display:grid; gap:4px; font-size:12px; overflow-wrap:anywhere; }
   .diagnostics strong { font-size:15px; }
-  .diagnostics.good { border-color:#48ce88; }
+  /* Ob zaznanem markerju skrij diagnostiko, da ne zastira AR prikaza. */
+  .diagnostics.good { display:none; }
   .diagnostics.error { border-color:#e58c8c; }
   .dim { color:#b6c7d9; }
   footer { flex:none; background:#1b2431; padding:9px 12px; display:flex; align-items:center; gap:9px; flex-wrap:wrap; }
@@ -32,14 +33,13 @@
 <body>
 <div id="app">
   <header>
-    <h1>Coil AR – Biot-Savart na osi −Z</h1>
-    <p>ID 5 · izhodišče Z = −8 cm · krožnica R = 15 cm · B vektorji pri 0, 3, 6, 9 in 12 cm po osi −Z</p>
+    <h1>Coil AR – magnetno polje obroča</h1>
   </header>
   <main id="cameraStage" class="stage">
     <video id="cameraSource" autoplay muted playsinline></video>
     <canvas id="cameraCanvas" aria-label="Prikaz kamere z AR koordinatnim sistemom"></canvas>
     <!-- Nadzor toka je položen ČEZ canvas; ne spreminja velikosti prikaza kamere. -->
-    <button id="reverseCurrentButton" type="button" style="position:absolute;right:9px;top:9px;z-index:3;max-width:calc(100% - 18px);background:#284459">↔ Obrni smer toka</button>
+    <button id="reverseCurrentButton" type="button" style="position:absolute;right:9px;top:9px;z-index:3;max-width:calc(100% - 18px);background:#284459">↔ Obrni smer puščic</button>
     <div id="centerMessage">Začenjam kamero …</div>
     <section class="diagnostics" id="diagnostics" role="status" aria-live="polite">
       <strong id="result">Začenjam …</strong>
@@ -51,7 +51,6 @@
   </main>
   <footer>
     <button id="restartButton" type="button">Ponovno zaženi kamero</button>
-    <small>Osnova kamere in trackerja je enaka delujoči canvas različici; dodani so le Biot-Savart vektorji.</small>
   </footer>
 </div>
 <script>
@@ -68,14 +67,16 @@
   // BIOT-SAVART: vzorčne točke na osi -Z glede na premaknjeno izhodišče.
   const B_SAMPLE_Z_MM = [0, -30, -60, -90, -120];
   const MU0 = 4 * Math.PI * 1e-7;
-  const CURRENT_A = 1.0;             // za prikazane vrednosti B; lahko kasneje spremeniš
+  const CURRENT_A = 1.0;             // jakost za izračun magnetnega polja
   const BS_STEPS = 360;              // diskretizacija obroča za numerično integracijo
   const B_ARROW_MIN_MM = 22;         // vizualna dolžina puščice na zaslonu (prek projekcije)
   const B_ARROW_MAX_MM = 55;
 
-  // NOVO v26: geometrija toka in zgornjih silnic nad polovico x <= 0.
+  // Silnice nad obročem ter animirane puščice po celotnem krogu.
   // Začetni tok -1 A daje B v središču v smeri +Y (iz mize).
   const CURRENT_SPEED_RAD_S = 0.95;
+  const CURRENT_ARROW_COUNT = 7;     // enakomerno razporejene puščice po obroču
+  const CURRENT_ARROW_HALF_ARC = 0.115; // polovica dolžine posamezne puščice v radianih
   const FIELD_RADIAL_OFFSETS_MM = [19, 34, 52, 78];
   const FIELD_PHI_VALUES = [0.58, 0.79, 1.0, 1.21, 1.42].map(v => v * Math.PI);
   const FIELD_STEP_MM = 2;
@@ -254,8 +255,6 @@
     ctx.beginPath();
     pts.forEach((p,i)=>i?ctx.lineTo(ox+p.x*scale,oy+p.y*scale):ctx.moveTo(ox+p.x*scale,oy+p.y*scale));
     ctx.closePath(); ctx.lineWidth=3; ctx.strokeStyle='#32fa80'; ctx.stroke();
-    ctx.font='bold 18px system-ui'; ctx.fillStyle='#32fa80';
-    ctx.fillText('ID 5',ox+pts[0].x*scale,Math.max(24,oy+pts[0].y*scale-10));
   }
 
   // Biot-Savart za tokovni obroč v ravnini XZ, s središčem v koordinatnem izhodišču tuljave.
@@ -344,20 +343,6 @@
 
       arrow(vectorStart, vectorEnd, '#ffd34d', '', 3.5);
 
-      const distanceCm = Math.abs(sample.distanceMm / 10);
-      const magMicroT = sample.mag * 1e6;
-      const label = `${distanceCm} cm`;
-      const value = `${magMicroT.toFixed(2)} µT`;
-
-      ctx.font = 'bold 14px system-ui';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#10141c';
-      ctx.fillStyle = '#ffd34d';
-      ctx.strokeText(label, base.x + 8, base.y - 10);
-      ctx.fillText(label, base.x + 8, base.y - 10);
-      ctx.font = '12px system-ui';
-      ctx.strokeText(value, base.x + 8, base.y + 6);
-      ctx.fillText(value, base.x + 8, base.y + 6);
     });
   }
 
@@ -471,33 +456,35 @@
     ctx.restore();
   }
 
-  // Vijolična puščica teče po ISTEM obroču, ki ga že riše drawCircle().
-  function drawMovingCurrentArrow(ox, oy, scale) {
-    const a = movingCurrentPhi;
-    const spread = 0.16;
-    const before = a - currentDirection * spread;
-    const after  = a + currentDirection * spread;
-    const p1 = project(COIL_RADIUS_MM * Math.cos(before), 0,
-                       ORIGIN_Z_MM + COIL_RADIUS_MM * Math.sin(before), ox,oy,scale);
-    const p2 = project(COIL_RADIUS_MM * Math.cos(after), 0,
-                       ORIGIN_Z_MM + COIL_RADIUS_MM * Math.sin(after), ox,oy,scale);
-    arrow(p1, p2, '#ff4eea', 'I', 6);
+  // Več vijoličnih puščic kroži po oranžnem obroču.
+  // Puščice so pripete na 3D koordinate obroča, zato sledijo orientaciji markerja.
+  // Ob obratu toka se obrneta smer njihovega gibanja in smer konic.
+  function drawRotatingCurrentArrows(ox, oy, scale) {
+    for (let i = 0; i < CURRENT_ARROW_COUNT; i++) {
+      const phi = movingCurrentPhi + i * (2 * Math.PI / CURRENT_ARROW_COUNT);
+      const fromPhi = phi - currentDirection * CURRENT_ARROW_HALF_ARC;
+      const toPhi = phi + currentDirection * CURRENT_ARROW_HALF_ARC;
+
+      const from = project(
+        COIL_RADIUS_MM * Math.cos(fromPhi), 0,
+        ORIGIN_Z_MM + COIL_RADIUS_MM * Math.sin(fromPhi), ox, oy, scale
+      );
+      const to = project(
+        COIL_RADIUS_MM * Math.cos(toPhi), 0,
+        ORIGIN_Z_MM + COIL_RADIUS_MM * Math.sin(toPhi), ox, oy, scale
+      );
+      arrow(from, to, '#ff4eea', '', 5);
+    }
   }
 
-  function updateCurrentDirectionButton() {
-    const sign = currentDirection > 0 ? '+1 A' : '−1 A';
-    reverseCurrentButton.textContent = `↔ Obrni smer toka (I = ${sign})`;
-  }
   reverseCurrentButton.addEventListener('click', () => {
     currentDirection *= -1;
-    updateCurrentDirectionButton();
   });
-  updateCurrentDirectionButton();
 
   // NESPReMENJENO: contain izris in zaznava istega neobrezanega vira.
   function render(timestamp) {
     frameId=requestAnimationFrame(render);
-    // Samo časovni korak za potujočo puščico. Ni posegov v video ali tracker.
+    // Samo animacija puščic po obroču. Kamera in tracker ostaneta nespremenjena.
     if (lastAnimationTime !== null) {
       const dt = Math.min(0.08, Math.max(0, (timestamp - lastAnimationTime) / 1000));
       movingCurrentPhi = (movingCurrentPhi + currentDirection * CURRENT_SPEED_RAD_S * dt + Math.PI * 2) % (Math.PI * 2);
@@ -543,7 +530,7 @@
       drawUpperHalfFieldLines(ox,oy,markerScale);
       drawFieldVectors(ox,oy,markerScale);
       drawAxes(ox,oy,markerScale);
-      drawMovingCurrentArrow(ox,oy,markerScale);
+      drawRotatingCurrentArrows(ox,oy,markerScale);
     }
 
     if(!detectorError && timestamp-lastUIAt>150) {
@@ -554,7 +541,7 @@
       resultEl.textContent=!detectorReady
         ? 'Čakam detektor …'
         : found
-          ? '✓ ID 5 · R = 15 cm · Biot-Savart · I = ' + (currentDirection * CURRENT_A) + ' A'
+          ? '✓ Marker ID 5 zaznan'
           : 'Marker ID 5 trenutno ni zaznan';
       idState.textContent='Videni ID-ji: '+(currentIds.length?[...new Set(currentIds)].join(', '):'nobenega');
       detectorState.textContent=detectorReady
@@ -562,7 +549,7 @@
         : 'Detektor: inicializacija …';
       centerMessage.hidden=true;
       hint.textContent=found
-        ? 'Polje nad mizo (Y ≥ 0), na polovici X ≤ 0. Rumene puščice: B pri 0, 3, 6, 9, 12 cm.'
+        ? 'Marker zaznan.'
         : 'Pokaži celoten marker ID 5 v dobro osvetljeni kameri.';
     }
   }
