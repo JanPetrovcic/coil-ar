@@ -499,7 +499,7 @@
 
 
   // --------------------------------------------------------------------------
-  // SAMOSTOJNI DODATEK v28: prikaz, vezan IZKLJUČNO na navpični marker ID 6.
+  // SAMOSTOJNI DODATEK v30: prikaz, vezan IZKLJUČNO na navpični marker ID 6.
   // Ne spreminja drawCircle / drawUpperHalfFieldLines / drawFieldVectors / drawAxes,
   // obstoječega izrisa toka, merila ID 5 ali nastavitve kamere in zaznave.
   // --------------------------------------------------------------------------
@@ -537,11 +537,17 @@
       return {angleDeg, x, y, B, mag};
     });
     const maxMag = Math.max(...samples.map(p=>p.mag), 1e-20);
-    return samples.map(p => ({
-      ...p,
-      // Utesnjeno merilo dolžine, da 0° ob vodniku ne zasenči drugih vektorjev.
-      length: 28 + 23 * Math.log1p(p.mag * 1e6) / Math.log1p(maxMag * 1e6)
-    }));
+    return samples.filter(p => p.angleDeg !== 0).map(p => {
+      const normalized = p.mag / maxMag;
+      return {
+        ...p,
+        // Bolj izrazito merilo dolžine: razlike med koti naj bodo jasno vidne,
+        // vendar manjši vektorji še vedno ostanejo berljivi v AR prikazu.
+        // Uporabimo korensko lestvico namesto logaritmične, zato je 0°
+        // 0° uporabimo le kot referenco merila; njegova puščica se ne izriše.
+        length: 18 + 54 * Math.sqrt(Math.max(0, normalized))
+      };
+    });
   }
 
   function id6TangentInsideToOutside(x, y) {
