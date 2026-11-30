@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#10141c">
-<title>Coil AR v27 – krožeče puščice toka</title>
+<title>Coil AR v28 – neodvisen prikaz za marker ID 6</title>
 <style>
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; }
@@ -64,6 +64,20 @@
   const COIL_RADIUS_MM = 150;        // radij obroča 15 cm
   const CIRCLE_SEGMENTS = 180;
 
+  // DODATEK v28 – marker ID 6 na NAVPIČNI leseni plošči (ostalih konstant NE spreminjamo).
+  const ID6_MARKER_ID = 6;
+  const ID6_MARKER_WIDTH_MM = 40;
+  // Lokalni X: desno na pokončnem markerju; Y: navzgor; Z: iz markerja proti kameri.
+  // Fotografija in skica: marker je 20 mm LEVO in 170 mm NAD središčem obroča.
+  // Zato je središče tuljave v koordinatah markerja (+20, -170, +10) mm.
+  const ID6_COIL_CENTER_IN_MARKER_MM = {x:20, y:-170, z:10};
+  const ID6_LEFT_ANGLES_DEG = [0, 20, 45, 70, 90];
+  const ID6_RIGHT_START_X_MM = [0, 25, 50, 75, 100];
+  const ID6_TRACE_STEP_MM = 3;
+  const ID6_MAX_HEIGHT_MM = 360;
+  const ID6_MAX_RIGHT_MM = 520;
+  const ID6_MAX_TRACE_STEPS = 900;
+
   // BIOT-SAVART: vzorčne točke na osi -Z glede na premaknjeno izhodišče.
   const B_SAMPLE_Z_MM = [0, -30, -60, -90, -120];
   const MU0 = 4 * Math.PI * 1e-7;
@@ -105,6 +119,9 @@
   let lastDetectionAt=0, processedFrames=0, cameraReady=false;
   let detectorReady=false, detectorError=false, runId=0, lastUIAt=0;
   let markerPose=null, projection=null;
+  let id6MarkerPose=null; // Samostojna poza ID 6, brez vpliva na ID 5.
+  const id6Mat12=new Float32Array(12);
+  const id6Mat16=new Float32Array(16);
   const mat12 = new Float32Array(12);
   const mat16 = new Float32Array(16);
 
@@ -112,6 +129,9 @@
   const fieldSamples = buildFieldSamples();
   const maxFieldMagnitude = Math.max(...fieldSamples.map(s => s.mag), 1e-12);
   const fieldProfiles = buildUpperFieldProfiles();
+  // Geometrija ID 6 se izračuna enkrat. Ne dodajamo novih izračunov v kamero/tracker.
+  const id6LeftVectors = id6BuildLeftVectors();
+  const id6RightFieldLines = ID6_RIGHT_START_X_MM.map(id6TraceAboveTable);
 
   function buildFieldSamples() {
     return B_SAMPLE_Z_MM.map(distanceMm => {
@@ -477,6 +497,144 @@
     }
   }
 
+
+  // --------------------------------------------------------------------------
+  // SAMOSTOJNI DODATEK v28: prikaz, vezan IZKLJUČNO na navpični marker ID 6.
+  // Ne spreminja drawCircle / drawUpperHalfFieldLines / drawFieldVectors / drawAxes,
+  // obstoječega izrisa toka, merila ID 5 ali nastavitve kamere in zaznave.
+  // --------------------------------------------------------------------------
+
+  function id6Project(x, y, z, ox, oy, scale) {
+    if (!id6MarkerPose || !projection) return null;
+    const t = ID6_COIL_CENTER_IN_MARKER_MM;
+    const cameraPoint = mul4(id6MarkerPose, [x + t.x, y + t.y, z + t.z, 1]);
+    const clip = mul4(projection, cameraPoint);
+    if (!Number.isFinite(clip[3]) || Math.abs(clip[3]) < 1e-7) return null;
+    const nx = clip[0] / clip[3], ny = clip[1] / clip[3];
+    if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null;
+    return {
+      x: ox + (nx + 1) * 0.5 * detectCanvas.width * scale,
+      y: oy + (1 - ny) * 0.5 * detectCanvas.height * scale
+    };
+  }
+
+  function id6BuildLeftVectors() {
+    // 5 točk na LEVEM navpičnem četrt-krogu R = 150 mm, merjeno od mize.
+    // B izračunamo z NATANKO isto Biot-Savartovo funkcijo kot v prvotnem ID 5.
+    const samples = ID6_LEFT_ANGLES_DEG.map(angleDeg => {
+      const rad = angleDeg * Math.PI / 180;
+      const x = -COIL_RADIUS_MM * Math.cos(rad);
+      const y =  COIL_RADIUS_MM * Math.sin(rad);
+      // Pri 0° je idealna tanka žica natanko v točki, kjer B divergira.
+      // Za smer B jo vzorčimo samo 3 mm nad površino; točko NARIŠEMO pri 0°.
+      const B = biotSavartAtPoint({x, y:angleDeg===0 ? 3 : y, z:0});
+      const mag = Math.hypot(B.x, B.y);
+      return {angleDeg, x, y, B, mag};
+    });
+    const maxMag = Math.max(...samples.map(p=>p.mag), 1e-20);
+    return samples.map(p => ({
+      ...p,
+      // Utesnjeno merilo dolžine, da 0° ob vodniku ne zasenči drugih vektorjev.
+      length: 28 + 23 * Math.log1p(p.mag * 1e6) / Math.log1p(maxMag * 1e6)
+    }));
+  }
+
+  function id6TangentInsideToOutside(x, y) {
+    // Za začetni tok -I kaže B na sredini navzgor. Krivuljo za -I sledimo
+    // v smeri -B, ob obratu toka pa spremenimo SAMO smer puščic.
+    const B = biotSavartAtPoint({x, y, z:0});
+    const norm = Math.hypot(B.x, B.y);
+    if (!Number.isFinite(norm) || norm < 1e-18) return null;
+    return {x:-B.x/norm, y:-B.y/norm};
+  }
+
+  function id6TraceAboveTable(startX) {
+    // Silnica gre iz točke na mizi x = 0, 25, 50, 75 ali 100 mm.
+    // Integracija po dejanskem B z metodo sredinske točke, SAMO za Y >= 0.
+    let x = startX, y = 0;
+    const pts = [{x,y}];
+    for (let i=0; i<ID6_MAX_TRACE_STEPS; i++) {
+      const a=id6TangentInsideToOutside(x,y);
+      if(!a) break;
+      const b=id6TangentInsideToOutside(
+        x+0.5*ID6_TRACE_STEP_MM*a.x,
+        y+0.5*ID6_TRACE_STEP_MM*a.y
+      );
+      if(!b) break;
+      const nx=x+ID6_TRACE_STEP_MM*b.x;
+      const ny=y+ID6_TRACE_STEP_MM*b.y;
+      if(!Number.isFinite(nx)||!Number.isFinite(ny)) break;
+      if(ny<0) {
+        // Fizična zgornja polovica silnice se zaključi na ravnini mize.
+        const f=y/(y-ny);
+        if(y>0) pts.push({x:x+f*(nx-x),y:0});
+        break;
+      }
+      if(ny>ID6_MAX_HEIGHT_MM || nx>ID6_MAX_RIGHT_MM || nx< -2) break;
+      x=nx; y=ny; pts.push({x,y});
+    }
+    return pts;
+  }
+
+  function id6DrawRightFieldLines(ox,oy,scale) {
+    if (!id6MarkerPose || !projection) return;
+    ctx.save();
+    ctx.lineWidth=2.5;
+    ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.strokeStyle='#39e4a0'; ctx.fillStyle='#39e4a0';
+    ctx.globalAlpha=0.92;
+    id6RightFieldLines.forEach(points => {
+      const screen = points.map(p=>id6Project(p.x,p.y,0,ox,oy,scale)).filter(Boolean);
+      if(screen.length<2) return;
+      ctx.beginPath();
+      screen.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+      ctx.stroke();
+      // Vrstni red točk je za -I (iz notranjosti tuljave navzgor).
+      // Ob obratu toka se obrnejo samo puščice.
+      lineDirectionHead(screen, -currentDirection);
+    });
+    ID6_RIGHT_START_X_MM.forEach(x=>{
+      const p=id6Project(x,0,0,ox,oy,scale);
+      if(!p) return;
+      ctx.beginPath(); ctx.arc(p.x,p.y,4.2,0,Math.PI*2); ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function id6DrawLeftVectors(ox,oy,scale) {
+    if (!id6MarkerPose || !projection) return;
+    ctx.save();
+    // Tanka orientacijska četrt-krožnica: vse označene točke so na R = 150 mm.
+    ctx.strokeStyle='rgba(85,164,255,0.65)';
+    ctx.lineWidth=1.5; ctx.beginPath();
+    for(let i=0; i<=60; i++) {
+      const a=Math.PI*i/(2*60);
+      const p=id6Project(-COIL_RADIUS_MM*Math.cos(a),
+                            COIL_RADIUS_MM*Math.sin(a),0,ox,oy,scale);
+      if(!p) continue;
+      if(i===0) ctx.moveTo(p.x,p.y); else ctx.lineTo(p.x,p.y);
+    }
+    ctx.stroke();
+    id6LeftVectors.forEach(v=>{
+      const base=id6Project(v.x,v.y,0,ox,oy,scale);
+      if(!base) return;
+      const mag=v.mag || 1;
+      const multiplier=currentDirection*v.length/mag;
+      const tip=id6Project(v.x+v.B.x*multiplier,
+                           v.y+v.B.y*multiplier,0,ox,oy,scale);
+      arrow(base,tip,'#ffe36e','',3.5);
+      ctx.beginPath(); ctx.fillStyle='#ff756a';
+      ctx.arc(base.x,base.y,4.6,0,Math.PI*2); ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function id6DrawOverlay(ox,oy,scale) {
+    // Najprej silnice, nato 5 vektorjev. Tuljave ID 5 NE rišemo drugič.
+    id6DrawRightFieldLines(ox,oy,scale);
+    id6DrawLeftVectors(ox,oy,scale);
+  }
+
   reverseCurrentButton.addEventListener('click', () => {
     currentDirection *= -1;
   });
@@ -504,6 +662,7 @@
         detectCtx.drawImage(video,0,0,detectCanvas.width,detectCanvas.height);
         currentIds=[]; currentMarkers=[];
         markerPose=null;
+        id6MarkerPose=null; // Dodatna poza ID 6; originalna logika ID 5 ostane ista.
         controller.process(detectCanvas);
         processedFrames++;
 
@@ -514,6 +673,16 @@
           controller.getTransMatSquare(i,MARKER_WIDTH_MM,mat12);
           controller.transMatToGLMat(mat12,mat16);
           markerPose=new Float32Array(mat16);
+          break;
+        }
+        // Druga, ločena poza. Istemu detektorju zgolj dodamo ID 6 (40 mm).
+        // Prejšnji zgornji for/ID 5 je ohranjen dobesedno nespremenjen.
+        for(let i=0, count=controller.getMarkerNum(); i<count; i++) {
+          const marker=controller.getMarker(i);
+          if(marker?.idMatrix!==ID6_MARKER_ID) continue;
+          controller.getTransMatSquare(i,ID6_MARKER_WIDTH_MM,id6Mat12);
+          controller.transMatToGLMat(id6Mat12,id6Mat16);
+          id6MarkerPose=new Float32Array(id6Mat16);
           break;
         }
       } catch(err) {
@@ -532,17 +701,21 @@
       drawAxes(ox,oy,markerScale);
       drawRotatingCurrentArrows(ox,oy,markerScale);
     }
+    // Dodatni izris, izključno ko kamera vidi ID 6.
+    if(currentIds.includes(ID6_MARKER_ID) && id6MarkerPose) {
+      id6DrawOverlay(ox,oy,markerScale);
+    }
 
     if(!detectorError && timestamp-lastUIAt>150) {
       lastUIAt=timestamp;
-      const found=currentIds.includes(MARKER_ID);
+      const found=currentIds.includes(MARKER_ID) || currentIds.includes(ID6_MARKER_ID);
       diagnostics.classList.toggle('good',found);
       diagnostics.classList.remove('error');
       resultEl.textContent=!detectorReady
         ? 'Čakam detektor …'
         : found
-          ? '✓ Marker ID 5 zaznan'
-          : 'Marker ID 5 trenutno ni zaznan';
+          ? '✓ Marker ' + ([MARKER_ID,ID6_MARKER_ID].filter(id=>currentIds.includes(id)).map(id=>'ID '+id).join(' in ')) + ' zaznan'
+          : 'Markerja ID 5 in ID 6 trenutno nista zaznana';
       idState.textContent='Videni ID-ji: '+(currentIds.length?[...new Set(currentIds)].join(', '):'nobenega');
       detectorState.textContent=detectorReady
         ? 'Detektor: pripravljen, obdelanih slik: '+processedFrames
@@ -550,7 +723,7 @@
       centerMessage.hidden=true;
       hint.textContent=found
         ? 'Marker zaznan.'
-        : 'Pokaži celoten marker ID 5 v dobro osvetljeni kameri.';
+        : 'Pokaži celoten marker ID 5 ali ID 6 v dobro osvetljeni kameri.';
     }
   }
 
@@ -619,13 +792,14 @@
     if(controller) {try{controller.dispose();}catch(_){} controller=null;}
     if(cameraParam) {try{cameraParam.dispose();}catch(_){} cameraParam=null;}
     projection=null; markerPose=null;
+    id6MarkerPose=null;
     currentIds=[]; currentMarkers=[]; processedFrames=0; lastDetectionAt=0; lastUIAt=0;
     diagnostics.classList.remove('error','good');
     resultEl.textContent='Zaganjam kamero …';
     detectorState.textContent='Detektor: čakam';
     cameraState.textContent='Kamera: čakam';
     idState.textContent='Videni ID-ji: —';
-    hint.textContent='Za test uporabi ARToolKit barcode 3×3, ID 5.';
+    hint.textContent='Uporabi ARToolKit barcode 3×3, ID 5 (35 mm) ali ID 6 (40 mm).';
     centerMessage.hidden=false;
     centerMessage.textContent='Zaganjam kamero …';
     try {
