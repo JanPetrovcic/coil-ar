@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#10141c">
-<title>Coil AR v28 – neodvisen prikaz za marker ID 6</title>
+<title>Coil AR v29 – popravljena orientacija ID 6</title>
 <style>
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; }
@@ -507,7 +507,12 @@
   function id6Project(x, y, z, ox, oy, scale) {
     if (!id6MarkerPose || !projection) return null;
     const t = ID6_COIL_CENTER_IN_MARKER_MM;
-    const cameraPoint = mul4(id6MarkerPose, [x + t.x, y + t.y, z + t.z, 1]);
+    // Marker ID 6 je na pokončni plošči obrnjen za 90° glede na
+    // lokalni koordinatni sistem ARToolKit: fizični +X = markerjev +Y,
+    // fizični +Y (navzgor) = markerjev -X. Z ostane nespremenjen.
+    // Enako preslikamo izhodišče (+20, -170, +10 mm) in vse točke.
+    const physicalX = x + t.x, physicalY = y + t.y;
+    const cameraPoint = mul4(id6MarkerPose, [-physicalY, physicalX, z + t.z, 1]);
     const clip = mul4(projection, cameraPoint);
     if (!Number.isFinite(clip[3]) || Math.abs(clip[3]) < 1e-7) return null;
     const nx = clip[0] / clip[3], ny = clip[1] / clip[3];
@@ -581,7 +586,7 @@
     ctx.save();
     ctx.lineWidth=2.5;
     ctx.lineCap='round'; ctx.lineJoin='round';
-    ctx.strokeStyle='#39e4a0'; ctx.fillStyle='#39e4a0';
+    ctx.strokeStyle='#39dfff'; ctx.fillStyle='#39dfff';
     ctx.globalAlpha=0.92;
     id6RightFieldLines.forEach(points => {
       const screen = points.map(p=>id6Project(p.x,p.y,0,ox,oy,scale)).filter(Boolean);
