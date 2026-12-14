@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#10141c">
-<title>Coil AR v32 – dodan ID 7 za dolgo tuljavo</title>
+<title>Coil AR v33 – ID 7, Biot-Savart za dolgo tuljavo</title>
 <style>
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; }
@@ -84,10 +84,23 @@
   const ID7_MARKER_ID = 7;
   const ID7_MARKER_WIDTH_MM = 40;
   const ID7_SOLENOID_LENGTH_MM = 165;
-  const ID7_SOLENOID_CENTER_MM = {x:60, y:88, z:0};
-  const ID7_SOLENOID_RADIUS_MM = 22;
-  const ID7_FIELD_LOOP_Z_OFFSETS_MM = [-28, 0, 28];
-  const ID7_FIELD_LOOP_PADDING_MM = [16, 34, 54];
+  // Popravljena približna postavitev po uporabniškem posnetku:
+  // nekoliko nižje in bolj desno kot v prejšnji verziji.
+  const ID7_SOLENOID_CENTER_MM = {x:85, y:78, z:0};
+  // Uporabnik je podal premer 3 cm.
+  const ID7_SOLENOID_RADIUS_MM = 15;
+  // Numerični model dolge tuljave za Biot-Savart v prerezu (ravnina z = 0).
+  const ID7_SOLENOID_TURNS = 28;
+  const ID7_SOLENOID_BS_STEPS = 72;
+  const ID7_FIELD_STEP_MM = 2.5;
+  const ID7_FIELD_MAX_STEPS = 1200;
+  const ID7_FIELD_BOUNDS_MM = {x:220, y:160};
+  const ID7_FIELD_SEEDS = [
+    {x:-45, y:20},
+    {x:0, y:22},
+    {x:45, y:20},
+    {x:0, y:38}
+  ];
 
   // BIOT-SAVART: vzorčne točke na osi -Z glede na premaknjeno izhodišče.
   const B_SAMPLE_Z_MM = [0, -30, -60, -90, -120];
@@ -146,7 +159,7 @@
   // Geometrija ID 6 se izračuna enkrat. Ne dodajamo novih izračunov v kamero/tracker.
   const id6LeftVectors = id6BuildLeftVectors();
   const id6RightFieldLines = ID6_RIGHT_START_X_MM.map(id6TraceAboveTable);
-  const id7FieldLoopSpecs = buildId7FieldLoopSpecs();
+  const id7FieldLines = ID7_FIELD_SEEDS.map(seed => id7TraceFieldLine(seed.x, seed.y)).filter(line => line.length > 10);
 
   function buildFieldSamples() {
     return B_SAMPLE_Z_MM.map(distanceMm => {
@@ -663,7 +676,9 @@
 
 
   // --------------------------------------------------------------------------
-  // SAMOSTOJNI DODATEK v32: marker ID 7 za dolgo tuljavo nad vodoravnim markerjem.
+  // SAMOSTOJNI DODATEK v33: marker ID 7 za dolgo tuljavo.
+  // Prikaz v prerezu (ravnina skozi os tuljave), z magnetnimi silnicami,
+  // izračunanimi po Biot-Savartovem zakonu za solenoid premera 3 cm.
   // Kamera, tracking in delujoči prikazi za ID 5 / ID 6 ostanejo nespremenjeni.
   // --------------------------------------------------------------------------
 
@@ -681,33 +696,86 @@
     };
   }
 
-  function buildId7FieldLoopSpecs() {
-    const specs = [];
-    ID7_FIELD_LOOP_Z_OFFSETS_MM.forEach(z => {
-      ID7_FIELD_LOOP_PADDING_MM.forEach(padding => {
-        specs.push({z, padding});
-      });
-    });
-    return specs;
-  }
+  function id7BiotSavartAtPoint(point) {
+    const px = point.x / 1000;
+    const py = point.y / 1000;
+    const pz = point.z / 1000;
+    const R = ID7_SOLENOID_RADIUS_MM / 1000;
+    const dPhi = 2 * Math.PI / ID7_SOLENOID_BS_STEPS;
+    const turnCount = Math.max(2, ID7_SOLENOID_TURNS);
+    const x0 = -ID7_SOLENOID_LENGTH_MM * 0.5 / 1000;
+    const dxTurn = (ID7_SOLENOID_LENGTH_MM / 1000) / (turnCount - 1);
+    let bx = 0, by = 0, bz = 0;
 
-  function id7LoopPoints(spec) {
-    const a = ID7_SOLENOID_LENGTH_MM * 0.5 + spec.padding;
-    const b = ID7_SOLENOID_RADIUS_MM + spec.padding * 0.42;
-    const points = [];
-    const segments = 140;
-    for (let i = 0; i <= segments; i++) {
-      const t = (2 * Math.PI * i) / segments;
-      points.push({
-        x: a * Math.cos(t),
-        y: b * Math.sin(t),
-        z: spec.z
-      });
+    for (let t = 0; t < turnCount; t++) {
+      const cx0 = x0 + t * dxTurn;
+      for (let i = 0; i < ID7_SOLENOID_BS_STEPS; i++) {
+        const phi = i * dPhi;
+        const cx = cx0;
+        const cy = R * Math.cos(phi);
+        const cz = R * Math.sin(phi);
+
+        const dlx = 0;
+        const dly = -R * Math.sin(phi) * dPhi;
+        const dlz =  R * Math.cos(phi) * dPhi;
+
+        const rx = px - cx;
+        const ry = py - cy;
+        const rz = pz - cz;
+        const r2 = rx * rx + ry * ry + rz * rz;
+        const r = Math.sqrt(r2);
+        if (!Number.isFinite(r) || r < 1e-8) continue;
+        const invR3 = 1 / (r2 * r);
+
+        const cxrX = dly * rz - dlz * ry;
+        const cxrY = dlz * rx - dlx * rz;
+        const cxrZ = dlx * ry - dly * rx;
+
+        bx += cxrX * invR3;
+        by += cxrY * invR3;
+        bz += cxrZ * invR3;
+      }
     }
-    return points;
+
+    const factor = MU0 * CURRENT_A / (4 * Math.PI);
+    return {x: bx * factor, y: by * factor, z: bz * factor};
   }
 
-  function id7DrawFieldLoops(ox, oy, scale) {
+  function id7FieldDirection(x, y) {
+    const B = id7BiotSavartAtPoint({x, y, z:0});
+    const norm = Math.hypot(B.x, B.y);
+    if (!Number.isFinite(norm) || norm < 1e-20) return null;
+    return {x: B.x / norm, y: B.y / norm};
+  }
+
+  function id7TraceHalfLine(startX, startY, sign) {
+    let x = startX, y = startY;
+    const pts = [{x, y}];
+    for (let i = 0; i < ID7_FIELD_MAX_STEPS; i++) {
+      const a = id7FieldDirection(x, y);
+      if (!a) break;
+      const b = id7FieldDirection(
+        x + 0.5 * sign * ID7_FIELD_STEP_MM * a.x,
+        y + 0.5 * sign * ID7_FIELD_STEP_MM * a.y
+      );
+      if (!b) break;
+      x += sign * ID7_FIELD_STEP_MM * b.x;
+      y += sign * ID7_FIELD_STEP_MM * b.y;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) break;
+      if (Math.abs(x) > ID7_FIELD_BOUNDS_MM.x || Math.abs(y) > ID7_FIELD_BOUNDS_MM.y) break;
+      pts.push({x, y});
+      if (i > 80 && Math.hypot(x - startX, y - startY) < ID7_FIELD_STEP_MM * 1.3) break;
+    }
+    return pts;
+  }
+
+  function id7TraceFieldLine(seedX, seedY) {
+    const backward = id7TraceHalfLine(seedX, seedY, -1).reverse();
+    const forward = id7TraceHalfLine(seedX, seedY, +1);
+    return backward.concat(forward.slice(1));
+  }
+
+  function id7DrawFieldLines(ox, oy, scale) {
     if (!id7MarkerPose || !projection) return;
     ctx.save();
     ctx.strokeStyle = '#ff675d';
@@ -715,12 +783,10 @@
     ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.globalAlpha = 0.88;
+    ctx.globalAlpha = 0.9;
 
-    id7FieldLoopSpecs.forEach((spec, index) => {
-      const screen = id7LoopPoints(spec)
-        .map(p => id7Project(p.x, p.y, p.z, ox, oy, scale))
-        .filter(Boolean);
+    id7FieldLines.forEach(line => {
+      const screen = line.map(p => id7Project(p.x, p.y, 0, ox, oy, scale)).filter(Boolean);
       if (screen.length < 2) return;
       ctx.beginPath();
       screen.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
@@ -740,9 +806,10 @@
   }
 
   function id7DrawOverlay(ox, oy, scale) {
-    id7DrawFieldLoops(ox, oy, scale);
+    id7DrawFieldLines(ox, oy, scale);
     id7DrawSolenoidAxis(ox, oy, scale);
   }
+
 
   reverseCurrentButton.addEventListener('click', () => {
     currentDirection *= -1;
