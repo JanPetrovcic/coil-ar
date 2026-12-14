@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="sl">const ID7_SOLENOID_CENTER_MM = {x:92, y:0, z:0};
+<html lang="sl">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#10141c">
-<title>Coil AR v34 – ID 7 spuščena in urejena dolga tuljava</title>
+<title>Coil AR v35 – ID7 test višine v živo</title>
 <style>
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; }
@@ -40,6 +40,16 @@
     <canvas id="cameraCanvas" aria-label="Prikaz kamere z AR koordinatnim sistemom"></canvas>
     <!-- Nadzor toka je položen ČEZ canvas; ne spreminja velikosti prikaza kamere. -->
     <button id="reverseCurrentButton" type="button" style="position:absolute;right:9px;top:9px;z-index:3;max-width:calc(100% - 18px);background:#284459">↔ Obrni smer puščic</button>
+    <div id="id7HeightControl" style="position:absolute;left:8px;top:8px;z-index:4;background:rgba(10,20,30,.88);padding:8px;border:1px solid #6f94b1;border-radius:9px;display:flex;flex-direction:column;gap:6px;max-width:205px">
+      <strong style="font-size:13px">TEST v35 · ID 7</strong>
+      <span id="id7HeightReadout" style="font-size:13px">Višina: 0 mm</span>
+      <span id="id7TrackingReadout" style="font-size:12px;color:#c5d6e5">ID 7: čakam</span>
+      <div style="display:flex;gap:6px">
+        <button id="id7LowerButton" type="button" style="padding:6px 9px">−20 mm</button>
+        <button id="id7RaiseButton" type="button" style="padding:6px 9px">+20 mm</button>
+      </div>
+      <button id="id7ResetButton" type="button" style="padding:5px 8px">Nastavi 88 mm</button>
+    </div>
     <div id="centerMessage">Začenjam kamero …</div>
     <section class="diagnostics" id="diagnostics" role="status" aria-live="polite">
       <strong id="result">Začenjam …</strong>
@@ -86,7 +96,9 @@
   const ID7_SOLENOID_LENGTH_MM = 165;
   // Popravljena približna postavitev po uporabniškem posnetku:
   // nekoliko nižje in bolj desno kot v prejšnji verziji.
-  const ID7_SOLENOID_CENTER_MM = {x:92, y:66, z:0};
+  const ID7_SOLENOID_CENTER_MM = {x:92, y:0, z:0};
+  // v35: višino spreminjamo neposredno, brez ponovnega nalaganja GitHub Pages.
+  let id7LiveHeightMm = 0;
   // Uporabnik je podal premer 3 cm.
   const ID7_SOLENOID_RADIUS_MM = 15;
   // Numerični model dolge tuljave za Biot-Savart v prerezu (ravnina z = 0).
@@ -136,6 +148,15 @@
   const hint = document.getElementById('hint');
   const restartButton = document.getElementById('restartButton');
   const reverseCurrentButton = document.getElementById('reverseCurrentButton');
+  const id7HeightReadout = document.getElementById('id7HeightReadout');
+  const id7TrackingReadout = document.getElementById('id7TrackingReadout');
+  function setId7LiveHeight(value) {
+    id7LiveHeightMm = Math.max(-100, Math.min(250, value));
+    id7HeightReadout.textContent = `Višina: ${id7LiveHeightMm} mm`;
+  }
+  document.getElementById('id7LowerButton').addEventListener('click', () => setId7LiveHeight(id7LiveHeightMm - 20));
+  document.getElementById('id7RaiseButton').addEventListener('click', () => setId7LiveHeight(id7LiveHeightMm + 20));
+  document.getElementById('id7ResetButton').addEventListener('click', () => setId7LiveHeight(88));
   const detectCanvas = document.createElement('canvas');
   const detectCtx = detectCanvas.getContext('2d', {willReadFrequently:true});
 
@@ -686,7 +707,7 @@
   function id7Project(x, y, z, ox, oy, scale) {
     if (!id7MarkerPose || !projection) return null;
     const t = ID7_SOLENOID_CENTER_MM;
-    const cameraPoint = mul4(id7MarkerPose, toMarker(x + t.x, y + t.y, z + t.z));
+    const cameraPoint = mul4(id7MarkerPose, toMarker(x + t.x, y + id7LiveHeightMm, z + t.z));
     const clip = mul4(projection, cameraPoint);
     if (!Number.isFinite(clip[3]) || Math.abs(clip[3]) < 1e-7) return null;
     const nx = clip[0] / clip[3], ny = clip[1] / clip[3];
@@ -779,8 +800,8 @@
   function id7DrawFieldLines(ox, oy, scale) {
     if (!id7MarkerPose || !projection) return;
     ctx.save();
-    ctx.strokeStyle = '#39dfff';
-    ctx.fillStyle = '#39dfff';
+    ctx.strokeStyle = '#ff675d';
+    ctx.fillStyle = '#ff675d';
     ctx.lineWidth = 2.0;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -896,6 +917,9 @@
     if(currentIds.includes(ID7_MARKER_ID) && id7MarkerPose) {
       id7DrawOverlay(ox,oy,markerScale);
     }
+    id7TrackingReadout.textContent = currentIds.includes(ID7_MARKER_ID) && id7MarkerPose
+      ? 'ID 7: zaznan ✓'
+      : 'ID 7: ni zaznan';
 
     if(!detectorError && timestamp-lastUIAt>150) {
       lastUIAt=timestamp;
