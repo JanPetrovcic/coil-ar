@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#10141c">
-<title>Coil AR v33 – ID 7, Biot-Savart za dolgo tuljavo</title>
+<title>Coil AR v34 – ID 7 spuščena in urejena dolga tuljava</title>
 <style>
   * { box-sizing:border-box; }
   html, body { margin:0; height:100%; }
@@ -86,20 +86,21 @@
   const ID7_SOLENOID_LENGTH_MM = 165;
   // Popravljena približna postavitev po uporabniškem posnetku:
   // nekoliko nižje in bolj desno kot v prejšnji verziji.
-  const ID7_SOLENOID_CENTER_MM = {x:85, y:78, z:0};
+  const ID7_SOLENOID_CENTER_MM = {x:92, y:66, z:0};
   // Uporabnik je podal premer 3 cm.
   const ID7_SOLENOID_RADIUS_MM = 15;
   // Numerični model dolge tuljave za Biot-Savart v prerezu (ravnina z = 0).
   const ID7_SOLENOID_TURNS = 28;
   const ID7_SOLENOID_BS_STEPS = 72;
-  const ID7_FIELD_STEP_MM = 2.5;
+  const ID7_FIELD_STEP_MM = 2.2;
   const ID7_FIELD_MAX_STEPS = 1200;
-  const ID7_FIELD_BOUNDS_MM = {x:220, y:160};
+  const ID7_FIELD_BOUNDS_MM = {x:190, y:105};
   const ID7_FIELD_SEEDS = [
-    {x:-45, y:20},
-    {x:0, y:22},
-    {x:45, y:20},
-    {x:0, y:38}
+    {x:-68, y:18},
+    {x:-24, y:21},
+    {x:24, y:21},
+    {x:68, y:18},
+    {x:0, y:30}
   ];
 
   // BIOT-SAVART: vzorčne točke na osi -Z glede na premaknjeno izhodišče.
@@ -764,7 +765,7 @@
       if (!Number.isFinite(x) || !Number.isFinite(y)) break;
       if (Math.abs(x) > ID7_FIELD_BOUNDS_MM.x || Math.abs(y) > ID7_FIELD_BOUNDS_MM.y) break;
       pts.push({x, y});
-      if (i > 80 && Math.hypot(x - startX, y - startY) < ID7_FIELD_STEP_MM * 1.3) break;
+      if (i > 110 && Math.hypot(x - startX, y - startY) < ID7_FIELD_STEP_MM * 1.6) break;
     }
     return pts;
   }
@@ -780,7 +781,7 @@
     ctx.save();
     ctx.strokeStyle = '#ff675d';
     ctx.fillStyle = '#ff675d';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.0;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.globalAlpha = 0.9;
