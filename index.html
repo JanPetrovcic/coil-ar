@@ -812,7 +812,7 @@
   }
 
 
-  function id7BezierPoint(p0, p1, p2, t) {
+  function id7QuadraticPoint(p0, p1, p2, t) {
     const u = 1 - t;
     return {
       x: u*u*p0.x + 2*u*t*p1.x + t*t*p2.x,
@@ -829,36 +829,55 @@
     lineDirectionHead(screen, arrowDir);
   }
 
+  function id7BuildConnectedSpreadCurve(spec) {
+    const half = ID7_SOLENOID_LENGTH_MM * 0.5;
+    const leftOuter = {x:-half - spec.outerDx, y: spec.outerY};
+    const leftNear  = {x:-half + spec.nearDx,  y: spec.nearY};
+    const topMid    = {x:0,                   y: spec.midY};
+    const rightNear = {x: half - spec.nearDx, y: spec.nearY};
+    const rightOuter= {x: half + spec.outerDx, y: spec.outerY};
+    const leftCtrl  = {x:-half - spec.bendDx, y: spec.bendY};
+    const rightCtrl = {x: half + spec.bendDx, y: spec.bendY};
+
+    const pts = [];
+    const segN = 16;
+    for (let i = 0; i <= segN; i++) {
+      pts.push(id7QuadraticPoint(leftOuter, leftCtrl, leftNear, i / segN));
+    }
+    for (let i = 1; i <= segN; i++) {
+      pts.push(id7QuadraticPoint(leftNear, {x:-half*0.22, y:spec.midY}, topMid, i / segN));
+    }
+    for (let i = 1; i <= segN; i++) {
+      pts.push(id7QuadraticPoint(topMid, {x:half*0.22, y:spec.midY}, rightNear, i / segN));
+    }
+    for (let i = 1; i <= segN; i++) {
+      pts.push(id7QuadraticPoint(rightNear, rightCtrl, rightOuter, i / segN));
+    }
+    return pts;
+  }
+
   function id7DrawEndSpreadLines(ox, oy, scale) {
     if (!id7MarkerPose || !projection) return;
-    const half = ID7_SOLENOID_LENGTH_MM * 0.5;
-    const curveSpecs = [
-      // leva stran: zgornja, srednja in spodnja razpršena silnica
-      [{x:-half+2, y:5},   {x:-half-25, y:16}, {x:-half-44, y:31}],
-      [{x:-half+1, y:4},   {x:-half-31, y:7},  {x:-half-52, y:1}],
-      [{x:-half+3, y:3},   {x:-half-23, y:-7}, {x:-half-47, y:-14}],
-      // desna stran: zrcalno
-      [{x: half-2, y:5},   {x: half+25, y:16}, {x: half+44, y:31}],
-      [{x: half-1, y:4},   {x: half+31, y:7},  {x: half+52, y:1}],
-      [{x: half-3, y:3},   {x: half+23, y:-7}, {x: half+47, y:-14}]
+    // Dodatne povezane silnice: podobne glavnim, a bližje tuljavi,
+    // tako da se pri obeh koncih lepo vidi simetričen raztros.
+    const spreadSpecs = [
+      {outerDx:58, bendDx:32, nearDx:1.5, outerY:24, bendY:12, nearY:5.4, midY:7.3},
+      {outerDx:50, bendDx:28, nearDx:1.2, outerY:13, bendY:7.2, nearY:4.9, midY:6.0},
+      {outerDx:46, bendDx:24, nearDx:1.0, outerY:3.5, bendY:2.4, nearY:4.4, midY:4.9},
+      {outerDx:50, bendDx:26, nearDx:0.8, outerY:-8, bendY:-3.6, nearY:3.8, midY:4.2},
+      {outerDx:60, bendDx:30, nearDx:0.6, outerY:-18, bendY:-9.0, nearY:3.2, midY:3.6}
     ];
 
     ctx.save();
     ctx.strokeStyle = '#39dfff';
     ctx.fillStyle = '#39dfff';
-    ctx.lineWidth = 2.2;
+    ctx.lineWidth = 2.1;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.globalAlpha = 0.92;
 
-    curveSpecs.forEach((spec, idx) => {
-      const samples = [];
-      for (let i = 0; i <= 18; i++) {
-        samples.push(id7BezierPoint(spec[0], spec[1], spec[2], i / 18));
-      }
-      // smer puščice: po tokovnici navzven na desni, na levi pa zrcalno
-      const dir = idx < 3 ? -currentDirection : currentDirection;
-      id7DrawProjectedCurve(samples, ox, oy, scale, dir);
+    spreadSpecs.forEach(spec => {
+      id7DrawProjectedCurve(id7BuildConnectedSpreadCurve(spec), ox, oy, scale, currentDirection);
     });
 
     ctx.restore();
