@@ -106,13 +106,13 @@
   // rezinah in 48 kotih. To NI trditev o dejanskem številu ovojev.
   const ID7_SOLENOID_TURNS = 80;
   const ID7_SOLENOID_BS_STEPS = 48;
-  const ID7_FIELD_STEP_MM = 1.0;
+  const ID7_FIELD_STEP_MM = 0.8;
   const ID7_FIELD_MAX_STEPS = 1400;
   const ID7_FIELD_SOFTEN_MM = 2.0;    // regularizacija blizu idealne žice
-  const ID7_FIELD_DISPLAY_MIN_Y_MM = 16.5; // pokažemo zunanje zgornje dele
+  const ID7_FIELD_DISPLAY_MIN_Y_MM = 3.0; // pokažemo tudi spodnji zavoj proti tuljavi
   // Točke na prerezu ob sredini tuljave, znotraj polmera 15 mm.
   // Različne začetne točke dajejo različne ZAKLJUČENE poljske črte.
-  const ID7_FIELD_SEEDS_Y_MM = [11.7, 12.5, 13.3, 14.0];
+  const ID7_FIELD_SEEDS_Y_MM = [9.0, 10.8, 12.3, 13.8];
 
   // BIOT-SAVART: vzorčne točke na osi -Z glede na premaknjeno izhodišče.
   const B_SAMPLE_Z_MM = [0, -30, -60, -90, -120];
@@ -788,7 +788,8 @@
     }
     if (!closed) return [];
 
-    // Iz cele sklenjene silnice vzamemo samo zunanji del nad tuljavo.
+    // Iz cele sklenjene silnice vzamemo del nad nizko mejo,
+    // da je viden tudi spodnji zavoj in vračanje v tuljavo.
     // Presečišča z mejo interpoliramo, da se črte ne končajo sunkovito.
     const minY = ID7_FIELD_DISPLAY_MIN_Y_MM;
     const segments = [];
@@ -815,7 +816,7 @@
     ctx.save();
     ctx.strokeStyle = '#ff675d';
     ctx.fillStyle = '#ff675d';
-    ctx.lineWidth = 2.6;
+    ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.globalAlpha = 0.92;
