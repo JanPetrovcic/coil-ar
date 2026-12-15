@@ -112,7 +112,7 @@
   const ID7_FIELD_DISPLAY_MIN_Y_MM = 2.0; // pokažemo tudi spodnji zavoj proti tuljavi in bližnje silnice
   // Točke na prerezu ob sredini tuljave, znotraj polmera 15 mm.
   // Različne začetne točke dajejo različne ZAKLJUČENE poljske črte.
-  const ID7_FIELD_SEEDS_Y_MM = [6.8, 8.2, 9.3, 10.6]; // odstranjena samo najbolj zgornja silnica
+  const ID7_FIELD_SEEDS_Y_MM = [6.8, 8.2]; // odstranjeni dve najvišji numerični silnici
 
   // BIOT-SAVART: vzorčne točke na osi -Z glede na premaknjeno izhodišče.
   const B_SAMPLE_Z_MM = [0, -30, -60, -90, -120];
@@ -893,6 +893,35 @@
     ctx.restore();
   }
 
+  // Dve kratki, učbeniško oblikovani silnici nad samo tuljavo.
+  // Glavnih numeričnih Biot-Savartovih silnic in končnega raztrosa ne spreminjamo.
+  function id7DrawTwoShortLoops(ox, oy, scale) {
+    if (!id7MarkerPose || !projection) return;
+    ctx.save();
+    ctx.strokeStyle = '#39dfff';
+    ctx.fillStyle = '#39dfff';
+    ctx.lineWidth = 2.4;
+    ctx.globalAlpha = 0.92;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const halfSpan = ID7_SOLENOID_LENGTH_MM * 0.45;
+    for (const apexY of [24, 43]) {
+      const points = [];
+      for (let i = 0; i <= 88; i++) {
+        const u = -1 + 2*i/88;
+        // Nižja, krajša in simetrična loka, namesto visokih zunanjih zank.
+        const y = 5 + (apexY-5) * Math.pow(Math.max(0, 1-u*u), 0.7);
+        points.push(id7Project(u*halfSpan, y, 0, ox, oy, scale));
+      }
+      if (points.some(p=>!p)) continue;
+      ctx.beginPath();
+      points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+      ctx.stroke();
+      lineDirectionHead(points, currentDirection);
+    }
+    ctx.restore();
+  }
+
   function id7DrawFieldLines(ox, oy, scale) {
     if (!id7MarkerPose || !projection) return;
     ctx.save();
@@ -926,6 +955,7 @@
 
   function id7DrawOverlay(ox, oy, scale) {
     id7DrawFieldLines(ox, oy, scale);
+    id7DrawTwoShortLoops(ox, oy, scale);
     id7DrawEndSpreadLines(ox, oy, scale);
   }
 
