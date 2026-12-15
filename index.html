@@ -843,6 +843,14 @@
       [{x: half-3, y:3},   {x: half+23, y:-7}, {x: half+47, y:-14}]
     ];
 
+    ctx.save();
+    ctx.strokeStyle = '#39dfff';
+    ctx.fillStyle = '#39dfff';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = 0.92;
+
     curveSpecs.forEach((spec, idx) => {
       const samples = [];
       for (let i = 0; i <= 18; i++) {
@@ -852,6 +860,8 @@
       const dir = idx < 3 ? -currentDirection : currentDirection;
       id7DrawProjectedCurve(samples, ox, oy, scale, dir);
     });
+
+    ctx.restore();
   }
 
   function id7DrawFieldLines(ox, oy, scale) {
