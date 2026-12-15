@@ -870,12 +870,13 @@
     // tako da se pri obeh koncih lepo vidi simetričen raztros.
     const spreadSpecs = [
       // Zunanja konca sta podaljšana za 50 mm na VSAKI strani.
-      // Kontrolni točki sta premaknjeni navzven za gladko, simetrično ukrivljenost.
-      {outerDx:108, bendDx:57, nearDx:1.5, outerY:24, bendY:12, nearY:5.4, midY:7.3},
-      {outerDx:100, bendDx:53, nearDx:1.2, outerY:13, bendY:7.2, nearY:4.9, midY:6.0},
-      {outerDx:96,  bendDx:49, nearDx:1.0, outerY:3.5, bendY:2.4, nearY:4.4, midY:4.9},
-      {outerDx:100, bendDx:51, nearDx:0.8, outerY:-8, bendY:-3.6, nearY:3.8, midY:4.2},
-      {outerDx:110, bendDx:55, nearDx:0.6, outerY:-18, bendY:-9.0, nearY:3.2, midY:3.6}
+      // Konci se pahljačasto razpirajo navzgor/navzdol; zavoj je na obeh
+      // koncih zrcalen. Spremenjena je samo učbeniška geometrija teh dodatkov.
+      {outerDx:108, bendDx:57, nearDx:1.5, outerY:67,  bendY:29,  nearY:5.4, midY:7.3},
+      {outerDx:100, bendDx:53, nearDx:1.2, outerY:39,  bendY:17,  nearY:4.9, midY:6.0},
+      {outerDx:96,  bendDx:49, nearDx:1.0, outerY:12,  bendY:5,   nearY:4.4, midY:4.9},
+      {outerDx:100, bendDx:51, nearDx:0.8, outerY:-24, bendY:-11, nearY:3.8, midY:4.2},
+      {outerDx:110, bendDx:55, nearDx:0.6, outerY:-53, bendY:-25, nearY:3.2, midY:3.6}
     ];
 
     ctx.save();
