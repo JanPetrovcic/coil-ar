@@ -109,10 +109,10 @@
   const ID7_FIELD_STEP_MM = 0.8;
   const ID7_FIELD_MAX_STEPS = 1400;
   const ID7_FIELD_SOFTEN_MM = 2.0;    // regularizacija blizu idealne žice
-  const ID7_FIELD_DISPLAY_MIN_Y_MM = 3.0; // pokažemo tudi spodnji zavoj proti tuljavi
+  const ID7_FIELD_DISPLAY_MIN_Y_MM = 2.0; // pokažemo tudi spodnji zavoj proti tuljavi in bližnje silnice
   // Točke na prerezu ob sredini tuljave, znotraj polmera 15 mm.
   // Različne začetne točke dajejo različne ZAKLJUČENE poljske črte.
-  const ID7_FIELD_SEEDS_Y_MM = [9.0, 10.8, 12.3, 13.8];
+  const ID7_FIELD_SEEDS_Y_MM = [6.8, 8.2, 9.3, 10.6, 11.8, 13.0, 14.2];
 
   // BIOT-SAVART: vzorčne točke na osi -Z glede na premaknjeno izhodišče.
   const B_SAMPLE_Z_MM = [0, -30, -60, -90, -120];
@@ -807,7 +807,7 @@
       } else if (nextAbove) current.push(next);
     }
     if (current.length > 2) segments.push(current);
-    // Na pravilno izbranih začetnih točkah je natanko en glavni zunanji lok.
+    // Z različnimi začetnimi točkami dobimo več bližnjih in bolj zunanjih lokov.
     return segments.sort((a,b)=>b.length-a.length)[0] || [];
   }
 
@@ -816,7 +816,7 @@
     ctx.save();
     ctx.strokeStyle = '#ff675d';
     ctx.fillStyle = '#ff675d';
-    ctx.lineWidth = 2.4;
+    ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.globalAlpha = 0.92;
@@ -839,7 +839,7 @@
     const start = id7Project(-half + 10, 0, 0, ox, oy, scale);
     const end = id7Project(half - 10, 0, 0, ox, oy, scale);
     if (!start || !end) return;
-    arrow(currentDirection > 0 ? start : end, currentDirection > 0 ? end : start, '#39dfff', '', 3.8);
+    arrow(currentDirection > 0 ? start : end, currentDirection > 0 ? end : start, '#4d93ff', '', 3.8);
   }
 
   function id7DrawOverlay(ox, oy, scale) {
