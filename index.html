@@ -112,7 +112,7 @@
   const ID7_FIELD_DISPLAY_MIN_Y_MM = 2.0; // pokažemo tudi spodnji zavoj proti tuljavi in bližnje silnice
   // Točke na prerezu ob sredini tuljave, znotraj polmera 15 mm.
   // Različne začetne točke dajejo različne ZAKLJUČENE poljske črte.
-  const ID7_FIELD_SEEDS_Y_MM = [6.8, 8.2, 9.3, 10.6, 11.8, 13.0, 14.2];
+  const ID7_FIELD_SEEDS_Y_MM = [6.8, 8.2, 9.3, 10.6, 11.8]; // odstranjeni dve najvišji zanki
 
   // BIOT-SAVART: vzorčne točke na osi -Z glede na premaknjeno izhodišče.
   const B_SAMPLE_Z_MM = [0, -30, -60, -90, -120];
@@ -826,7 +826,15 @@
     ctx.beginPath();
     screen.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
     ctx.stroke();
-    lineDirectionHead(screen, arrowDir);
+    // Dve smerni puščici blizu zunanjih koncev (namesto ene na sredini).
+    // Zaporedje točk teče z leve proti desni, zato pri obratu toka
+    // puščici zamenjata smer: na enem koncu B vstopa, na drugem izstopa.
+    for (const fraction of [0.13, 0.87]) {
+      const middle = Math.round(fraction * (screen.length - 1));
+      const from = Math.max(0, middle - 5);
+      const to = Math.min(screen.length, middle + 6);
+      lineDirectionHead(screen.slice(from, to), arrowDir);
+    }
   }
 
   function id7BuildConnectedSpreadCurve(spec) {
@@ -861,11 +869,13 @@
     // Dodatne povezane silnice: podobne glavnim, a bližje tuljavi,
     // tako da se pri obeh koncih lepo vidi simetričen raztros.
     const spreadSpecs = [
-      {outerDx:58, bendDx:32, nearDx:1.5, outerY:24, bendY:12, nearY:5.4, midY:7.3},
-      {outerDx:50, bendDx:28, nearDx:1.2, outerY:13, bendY:7.2, nearY:4.9, midY:6.0},
-      {outerDx:46, bendDx:24, nearDx:1.0, outerY:3.5, bendY:2.4, nearY:4.4, midY:4.9},
-      {outerDx:50, bendDx:26, nearDx:0.8, outerY:-8, bendY:-3.6, nearY:3.8, midY:4.2},
-      {outerDx:60, bendDx:30, nearDx:0.6, outerY:-18, bendY:-9.0, nearY:3.2, midY:3.6}
+      // Zunanja konca sta podaljšana za 50 mm na VSAKI strani.
+      // Kontrolni točki sta premaknjeni navzven za gladko, simetrično ukrivljenost.
+      {outerDx:108, bendDx:57, nearDx:1.5, outerY:24, bendY:12, nearY:5.4, midY:7.3},
+      {outerDx:100, bendDx:53, nearDx:1.2, outerY:13, bendY:7.2, nearY:4.9, midY:6.0},
+      {outerDx:96,  bendDx:49, nearDx:1.0, outerY:3.5, bendY:2.4, nearY:4.4, midY:4.9},
+      {outerDx:100, bendDx:51, nearDx:0.8, outerY:-8, bendY:-3.6, nearY:3.8, midY:4.2},
+      {outerDx:110, bendDx:55, nearDx:0.6, outerY:-18, bendY:-9.0, nearY:3.2, midY:3.6}
     ];
 
     ctx.save();
