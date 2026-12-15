@@ -112,7 +112,7 @@
   const ID7_FIELD_DISPLAY_MIN_Y_MM = 2.0; // pokažemo tudi spodnji zavoj proti tuljavi in bližnje silnice
   // Točke na prerezu ob sredini tuljave, znotraj polmera 15 mm.
   // Različne začetne točke dajejo različne ZAKLJUČENE poljske črte.
-  const ID7_FIELD_SEEDS_Y_MM = [6.8, 8.2, 9.3]; // odstranjeni dve najvišji zgornji silnici
+  const ID7_FIELD_SEEDS_Y_MM = [6.8, 8.2, 9.3, 10.6]; // odstranjena samo najbolj zgornja silnica
 
   // BIOT-SAVART: vzorčne točke na osi -Z glede na premaknjeno izhodišče.
   const B_SAMPLE_Z_MM = [0, -30, -60, -90, -120];
@@ -869,14 +869,13 @@
     // Dodatne povezane silnice: podobne glavnim, a bližje tuljavi,
     // tako da se pri obeh koncih lepo vidi simetričen raztros.
     const spreadSpecs = [
-      // Bližnje in podaljšane povezane silnice: manj visoke, a bolj gosto razporejene
-      // ob tuljavi, z jasno simetrijo na obeh koncih.
-      {outerDx:96,  bendDx:49, nearDx:1.5, outerY:6,   bendY:3.8, nearY:5.3, midY:6.8},
-      {outerDx:100, bendDx:52, nearDx:1.3, outerY:0,   bendY:1.2, nearY:4.9, midY:5.9},
-      {outerDx:104, bendDx:54, nearDx:1.1, outerY:-6,  bendY:-1.8, nearY:4.5, midY:5.1},
-      {outerDx:108, bendDx:56, nearDx:0.9, outerY:-13, bendY:-5.2, nearY:4.0, midY:4.4},
-      {outerDx:112, bendDx:58, nearDx:0.7, outerY:-20, bendY:-8.6, nearY:3.5, midY:3.8},
-      {outerDx:116, bendDx:60, nearDx:0.5, outerY:-27, bendY:-12.0, nearY:3.0, midY:3.3}
+      // Zunanja konca sta podaljšana za 50 mm na VSAKI strani.
+      // Kontrolni točki sta premaknjeni navzven za gladko, simetrično ukrivljenost.
+      {outerDx:108, bendDx:57, nearDx:1.5, outerY:24, bendY:12, nearY:5.4, midY:7.3},
+      {outerDx:100, bendDx:53, nearDx:1.2, outerY:13, bendY:7.2, nearY:4.9, midY:6.0},
+      {outerDx:96,  bendDx:49, nearDx:1.0, outerY:3.5, bendY:2.4, nearY:4.4, midY:4.9},
+      {outerDx:100, bendDx:51, nearDx:0.8, outerY:-8, bendY:-3.6, nearY:3.8, midY:4.2},
+      {outerDx:110, bendDx:55, nearDx:0.6, outerY:-18, bendY:-9.0, nearY:3.2, midY:3.6}
     ];
 
     ctx.save();
